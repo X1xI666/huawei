@@ -4,11 +4,21 @@
 // Host-only, SDK-independent scheduling arithmetic, also exercised by portable tests.
 #include <algorithm>
 #include <limits>
-#include <numeric>
 #include <vector>
 #include "concat_d_tiling_data.h"
 
 namespace ConcatDPlan {
+// CANN's operator code-generation compiler may use a pre-C++17 language mode.
+// Both arguments are nonnegative scheduling sizes; Euclid needs no std::gcd.
+inline int64_t Gcd(int64_t a, int64_t b)
+{
+    while (b != 0) {
+        const int64_t remainder = a % b;
+        a = b;
+        b = remainder;
+    }
+    return a;
+}
 inline bool Add(int64_t a, int64_t b, int64_t& out)
 {
     if (a < 0 || b < 0 || a > std::numeric_limits<int64_t>::max() - b) return false;
@@ -64,7 +74,7 @@ inline bool Build(const std::vector<int64_t>& sizes, int64_t rank, int64_t axis,
         const int64_t paddedBlock = DivUp(maxBlock, 32) * 32;
         t.rowsPerTile = std::min<int64_t>({outer, budget / t.rowBytes, budget / paddedBlock, 4095});
         t.ubBytes = DivUp(t.rowsPerTile * std::max(t.rowBytes, paddedBlock), 32) * 32;
-        unit = t.rowBytes / std::gcd(t.rowBytes, int64_t{32}) * 32;
+        unit = t.rowBytes / Gcd(t.rowBytes, int64_t{32}) * 32;
     }
     t.usedCores = std::min(coreNum, DivUp(t.totalBytes, 512));
     if (!AlignUp(DivUp(t.totalBytes, t.usedCores), unit, t.coreBytes)) return false;

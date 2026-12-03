@@ -1,5 +1,17 @@
 # ConcatD 自检报告
 
+## CANN 9.0.0 首次云端编译反馈与修复
+
+用户提供的云端日志显示：CANN 9.0.0 在 `npu_op_code_gen` 阶段报
+`'gcd' is not a member of 'std'`，位于公共调度头的小行分核计算。
+顶层 CMake 虽设置 C++17，代码生成器内部的独立编译并未提供该标准库接口。
+已将 `std::gcd` 替换为非负整数的欧几里得算法，移除不必要的 `<numeric>` 依赖；不改构建脚本。
+
+本机修复验证：`tests/portable/schedule_compat.cpp` 用 `-std=c++11 -Wall -Wextra -Werror`
+编译并通过，穷举 1–4096 的行宽与 32 的最大公约数，并检查小行 UB、整行/32B 核间对齐。
+真实 kernel 的可移植 runner 重新编译并通过溢出、空输出、>4GiB 规划检查。
+该修复尚需用户在云端重新编译确认，不能将第一次编译失败或本机兼容检查记为 CANN 编译成功。
+
 日期：2026-12-03（Asia/Shanghai）。目标 CANN 9.0.0、ascend910b 为用户指定环境；以下明确区分实际执行结果与待执行项目。
 
 ## 实际环境指纹
