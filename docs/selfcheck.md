@@ -105,3 +105,11 @@ PASS: static source checks
 - 标量扩展、未知 rank/未知维由 host 实现及待运行 UT 覆盖，未作为 NumPy/torch 三方矩阵中的合法标量输入。
 - 泛化范围限于模板注册的 ND 与 11 种 dtype。题目最终若额外要求其他物理格式，需要另行实现/验收。
 - 小行路径有 UB 标量拼接开销；超过 128 个输入使用顺序扫描，尚未证明这些场景的性能满足评分线。
+
+## GitHub 交付状态
+
+已创建本地 Git 仓库与实现提交 `caaaa09`，原桌面模板未被修改。目标远端为 `https://github.com/X1xI666/huawei.git`。
+
+本次推送未完成：GitHub API 可以读取仓库信息，但 github.com 的 Git 服务连接连续超时；GitHub CLI 未登录，现有 Git 凭据助手也没有返回可用写入凭据（状态 128）。查询远端 main 返回 `Git Repository is empty`，不能把本地 commit 报告成已上传。
+
+完整源码、文档和两份逐用例 CSV 已保存在本地提交，并另行导出源码 ZIP。需在本机使用 `gh auth login --hostname github.com --git-protocol https --web` 完成登录后继续推送；无需将密码/token 发到聊天或写入仓库地址。若 github.com 的 Git 服务仍不可达，可在授权后使用可达的 GitHub API 继续上传。
