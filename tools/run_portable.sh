@@ -10,3 +10,4 @@ tools/build/portable_runner --self-test
 python3 tools/gen_cases.py --suite "${SUITE:-full}"
 python3 tools/verify_matrix.py --runner tools/build/portable_runner --backend portable ${REQUIRE_REFERENCE:+--require-reference}
 python3 tools/verify_matrix.py --runner tools/build/portable_runner --backend portable --misalign ${REQUIRE_REFERENCE:+--require-reference}
+python3 tools/verify_matrix.py --runner tools/build/portable_runner --backend portable --legacy-list-size ${REQUIRE_REFERENCE:+--require-reference}

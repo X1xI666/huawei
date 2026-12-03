@@ -41,11 +41,12 @@ def main():
     parser.add_argument('--backend', choices=['portable', 'npu'], required=True)
     parser.add_argument('--device', type=int, default=0)
     parser.add_argument('--misalign', action='store_true', help='Portable only: misalign GM base by one element')
+    parser.add_argument('--legacy-list-size', action='store_true', help='Portable only: emulate SDK returning list size 1')
     parser.add_argument('--require-reference', action='store_true')
     parser.add_argument('--timeout', type=int, default=120)
     args = parser.parse_args()
-    if args.misalign and args.backend != 'portable':
-        parser.error('--misalign is portable-only')
+    if (args.misalign or args.legacy_list_size) and args.backend != 'portable':
+        parser.error('--misalign and --legacy-list-size are portable-only')
     reference, ref_error = reference_module()
     manifest = json.loads((args.cases / 'manifest.json').read_text(encoding='utf-8'))
     rows = []
@@ -62,6 +63,8 @@ def main():
             cmd.append(str(args.device))
         elif args.misalign:
             cmd.append('misalign')
+        if args.legacy_list_size:
+            cmd.append('--legacy-list-size')
         try:
             process = subprocess.run(cmd, text=True, capture_output=True, timeout=args.timeout)
             (folder / f'{args.backend}_runner.log').write_text(process.stdout + process.stderr, encoding='utf-8')
@@ -96,7 +99,8 @@ def main():
         rows.append(row)
         if row['result'] != 'PASS' or (idx + 1) % 100 == 0:
             print(f'{args.backend}: {idx + 1}/{len(manifest)} {row["case"]}: {row["result"]}', flush=True)
-    csv_path = args.cases / f'results_{args.backend}{"_misalign" if args.misalign else ""}.csv'
+    suffix = ('_misalign' if args.misalign else '') + ('_legacy_list' if args.legacy_list_size else '')
+    csv_path = args.cases / f'results_{args.backend}{suffix}.csv'
     with csv_path.open('w', newline='', encoding='utf-8') as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()

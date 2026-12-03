@@ -1,5 +1,29 @@
 # ConcatD 自检报告
 
+## 当前云端上机状态（用户日志）
+
+后续 32B 设备诊断实际输出 `[1128354884,0,2,32,32,4,1,40]`：magic 正确，
+key=0，设备端 inputNum=2/totalBytes=32/coreBytes=32/elemSize=4 正确，但原生 ListTensorDesc.GetSize=1，
+指针表偏移为40。这定位到原始 Init 中的数量不一致提前退出，排除了“kernel 完全没有执行”的猜测。
+已实现带布局/轴长/前缀校验的指针表回退路径，并在本机重测原生和强制 count=1 的同步模型。
+设备诊断会有意覆盖样例输出，因此诊断版本的 FAILED 不是修复后准确率结果；
+必须恢复正常 concat_d.cpp、重新编译运行，才可判断 NPU 正确性是否恢复。
+
+描述符修复后的同步模型回归：正常接口计数 1254/1254、强制接口计数为 1 时 1254/1254、
+强制计数为 1 且 GM 地址错位时 1254/1254；三轮 NumPy、reference.impl、实际 kernel 类均一致，
+所有哨兵保持完整。新增证据为 `validation/portable_legacy_list.csv` 和
+`validation/portable_misalign_legacy_list.csv`；`validation/portable.csv` 已更新为当前修订的正常计数结果。
+这共 3762 次为本机同步模型测试，不是 3762 次 NPU 上机验证。
+
+在云端修复 `std::gcd` 后，用户日志已显示 CANN 9.0.0 构建成功并生成 aarch64 RUN 包。
+运行时发现一个设备，编号 0；安装 ml_dtypes 0.5.3 后，样例数据生成及 ACLNN 样例调用完成，
+数值校验失败 `mismatched=8/8`。输入及 golden 正常，实际输出为 32 个零字节。
+生成的 kernel JSON 显示 AIV / VectorCore / RT_DEV_BINARY_MAGIC_ELF_AIVEC。
+
+这尚不能证明 kernel 实际执行或数据映射正确，当前正检查真实 host tiling、描述符和提前退出条件。
+`tools/debug_tiling.py` 提供可移除的 host 诊断输出，不在 kernel 打日志。
+报告后文的最初本机测试记录不代表云端 NPU 通过；当前 NPU 正确性状态明确为失败待修复。
+
 ## CANN 9.0.0 首次云端编译反馈与修复
 
 用户提供的云端日志显示：CANN 9.0.0 在 `npu_op_code_gen` 阶段报

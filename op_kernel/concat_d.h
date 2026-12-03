@@ -18,22 +18,20 @@ public:
         if (start_ >= t_->totalBytes) return;
         end_ = start_ + Min(t_->coreBytes, t_->totalBytes - start_);
         list_.Init(inputs);
-        if (list_.GetSize() != static_cast<uint32_t>(t_->inputNum)) return;
         rawDesc_ = reinterpret_cast<__gm__ uint64_t*>(inputs);
-        // The >128 path reads one axis length on demand, with no fixed pointer/shape array.
-        // Layout: [pointer-table byte offset, (rank | index<<32), dims..., ..., pointers...].
-        if (t_->inputNum > CONCATD_MAX_INPUT) {
-            descRank_ = rawDesc_[1] & 0xffffffffULL;
-            if (descRank_ == 0) {
-                if (t_->uniformSize < 0 || rawDesc_[0] != 24 || rawDesc_[2] != 0xffffffffULL) return;
-            } else if (descRank_ != static_cast<uint64_t>(t_->rank) ||
-                       rawDesc_[0] != (1ULL + (descRank_ + 1) * t_->inputNum) * 8) return;
-        }
+        // CANN 9.0.0 was observed to return GetSize()==1 for a two-input list.
+        // Keep native pointer access when its count agrees. Otherwise validate the
+        // complete descriptor shape area against host metadata before reading its table.
+        manualPointers_ = list_.GetSize() != static_cast<uint32_t>(t_->inputNum);
+        if ((manualPointers_ || t_->inputNum > CONCATD_MAX_INPUT) && !ValidateDescriptor()) return;
         output_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(output));
         if (t_->inputNum <= CONCATD_MAX_INPUT) {
             for (int64_t i = 0; i < t_->inputNum; ++i) {
-                if (t_->concatSizes[i] != 0)
-                    sources_[i].SetGlobalBuffer(list_.GetDataPtr<T>(static_cast<uint32_t>(i)));
+                if (t_->concatSizes[i] != 0) {
+                    auto* ptr = DataPtr(i);
+                    if (ptr == nullptr) return;
+                    sources_[i].SetGlobalBuffer(ptr);
+                }
             }
         }
         if constexpr (Mode == 1) {
@@ -54,6 +52,42 @@ public:
     }
 
 private:
+    __aicore__ inline bool ValidateDescriptor()
+    {
+        const uint64_t offset = rawDesc_[0];
+        descRank_ = rawDesc_[1] & 0xffffffffULL;
+        if (t_->inputNum <= 0 || offset < 24 || offset % 8 != 0) return false;
+        if (descRank_ == 0) {
+            if (offset != 24 || rawDesc_[2] != 0xffffffffULL ||
+                (t_->inputNum > CONCATD_MAX_INPUT && t_->uniformSize < 0)) return false;
+        } else {
+            const uint64_t shapeWords = offset / 8 - 1;
+            const uint64_t stride = descRank_ + 1;
+            if (descRank_ != static_cast<uint64_t>(t_->rank) || shapeWords % stride != 0 ||
+                shapeWords / stride != static_cast<uint64_t>(t_->inputNum)) return false;
+            int64_t concatSum = 0;
+            for (int64_t i = 0; i < t_->inputNum; ++i) {
+                if ((rawDesc_[1 + i * stride] & 0xffffffffULL) != descRank_) return false;
+                const uint64_t c = rawDesc_[2 + i * stride + t_->concatDim];
+                if (c > static_cast<uint64_t>(t_->concatLen - concatSum)) return false;
+                if (i < CONCATD_MAX_INPUT &&
+                    (c != static_cast<uint64_t>(t_->concatSizes[i]) ||
+                     concatSum != t_->prefixSizes[i])) return false;
+                concatSum += static_cast<int64_t>(c);
+            }
+            if (concatSum != t_->concatLen) return false;
+        }
+        pointerWords_ = offset / 8;
+        return true;
+    }
+
+    __aicore__ inline __gm__ T* DataPtr(int64_t index)
+    {
+        if (index < 0 || index >= t_->inputNum) return nullptr;
+        if (manualPointers_) return reinterpret_cast<__gm__ T*>(rawDesc_[pointerWords_ + index]);
+        return list_.GetDataPtr<T>(static_cast<uint32_t>(index));
+    }
+
     __aicore__ inline int64_t Min(int64_t a, int64_t b) { return a < b ? a : b; }
     __aicore__ inline int64_t Size(int64_t i)
     {
@@ -90,7 +124,7 @@ private:
     {
         if (t_->inputNum <= CONCATD_MAX_INPUT) return sources_[index];
         GlobalTensor<T> result;
-        result.SetGlobalBuffer(list_.GetDataPtr<T>(static_cast<uint32_t>(index)));
+        result.SetGlobalBuffer(DataPtr(index));
         return result;
     }
 
@@ -204,6 +238,8 @@ private:
     int64_t start_ = 0;
     int64_t end_ = 0;
     uint64_t descRank_ = 0;
+    uint64_t pointerWords_ = 0;
+    bool manualPointers_ = false;
     bool ready_ = false;
 };
 } // namespace NsConcatD

@@ -70,6 +70,16 @@ N≤128 缓存所有指针、轴长度与前缀，循环内不重新绑定 Globa
 
 原生 ListTensorDesc 负责指针与数量解析；N>128 的 shape 回退路径验证 rank 和指针表偏移。另有 24 字节头的 pointer-only 描述符变体：仅当 host 确认所有 c[i] 一致时使用 tiling.uniformSize。**N>128 且 c[i] 不同需要含 shape 的描述符**；若目标 CANN 实际提供 pointer-only 变体，必须先修正元数据传递方案再验收，该条件不能通过泛化输入数量的模型测试排除。
 
+云端 CANN 9.0.0 的设备诊断实际得到 `schMode=0,inputNum=2,totalBytes=32,coreBytes=32,elemSize=4`，
+但原生 `ListTensorDesc::GetSize()` 返回 1，描述符指针表偏移为 40。旧的数量交叉检查使 kernel 提前退出。
+现保留原生数量一致时的指针访问；数量不一致时，先验证指针表偏移的 8B 对齐、shape 区所能容纳的
+输入数量、每个输入的 rank、各轴长、前缀和及总拼接长度，再按 host 输入数访问描述符指针表。
+不把不可靠的原生 count 用作指针索引上界，也不删除所有边界检查。
+pointer-only 描述符检查 24B 头与哨兵；N>128 仍要求 host uniformSize 可用。
+
+可移植模型增加 `--legacy-list-size`，使 SDK 模型强制返回 1 且原生指针访问拒绝第二个输入，
+从而验证回退路径确实解决该兼容问题。此模型回归仍需随后在云端跑正常输出样例确认。
+
 公开接口核对来源（用于确认方法签名，不等同于已安装 CANN 9.0.0 的二进制兼容证明）：
 
 - [ListTensorDesc 接口](https://github.com/hicann/asc-devkit/blob/master/include/basic_api/kernel_operator_list_tensor_intf.h)

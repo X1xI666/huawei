@@ -50,7 +50,7 @@ int main(int argc, char** argv)
 {
     try {
         if (argc == 2 && std::string(argv[1]) == "--self-test") { PlanChecks(); return 0; }
-        if (argc < 2) throw std::runtime_error("Usage: portable_runner CASE_DIR [misalign]");
+        if (argc < 2) throw std::runtime_error("Usage: portable_runner CASE_DIR [misalign] [--legacy-list-size]");
         const std::filesystem::path dir = argv[1];
         const auto c = CaseIO::Read(dir);
         ConcatDTilingData t;
@@ -58,7 +58,13 @@ int main(int argc, char** argv)
         CaseIO::Require(ConcatDPlan::Build(c.sizes, c.rank, axis, c.outer, c.inner, c.elemSize,
                                          48, 262144, t), "Cannot build plan");
         AscendC::ranges.clear();
-        const size_t misalign = argc > 2 ? c.elemSize : 0;
+        size_t misalign = 0;
+        AscendC::listSizeOverride = -1;
+        for (int i = 2; i < argc; ++i) {
+            if (std::string(argv[i]) == "misalign") misalign = c.elemSize;
+            else if (std::string(argv[i]) == "--legacy-list-size") AscendC::listSizeOverride = 1;
+            else throw std::runtime_error("Unknown portable runner option");
+        }
         std::vector<std::unique_ptr<Buffer>> inputs;
         for (int64_t i = 0; i < c.n; ++i) {
             const auto size = c.outer * c.sizes[i] * c.inner * c.elemSize;
