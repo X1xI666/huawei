@@ -1,0 +1,18 @@
+* text=auto eol=lf
+*.sh text eol=lf
+*.cpp text eol=lf
+*.h text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.csv text eol=lf
+
+# Preserve protected template bytes, including existing CRLF in sample_support.h.
+build.sh -text
+CMakeLists.txt -text
+op_host/CMakeLists.txt -text
+op_kernel/CMakeLists.txt -text
+op_host/concat_d_def.cpp -text
+examples/** -text
+samples/** -text
+tests/ut/common/** -text

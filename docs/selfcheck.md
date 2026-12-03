@@ -1,0 +1,107 @@
+# ConcatD 自检报告
+
+日期：2026-12-03（Asia/Shanghai）。目标 CANN 9.0.0、ascend910b 为用户指定环境；以下明确区分实际执行结果与待执行项目。
+
+## 实际环境指纹
+
+```
+Python 3.12.8 [MSC v.1942 64 bit (AMD64)]
+platform=win32
+ASCEND_HOME_PATH=None
+NumPy 2.5.5
+ml_dtypes 0.7.0
+PyTorch 2.15.0+cpu
+portable compiler: Zig 0.13.0 (Clang), x86_64-windows-gnu
+bash / cmake / npu-smi / CANN SDK: 当前执行环境不可用
+```
+
+Python 包与临时编译器只用于隔离的工作目录，没有提交到仓库。首次构建临时编译器的 libunwind 出现 Windows dllexport 警告；最终源码编译使用缓存后的工具链，`-Wall -Wextra -Werror` 编译返回 0，stdout/stderr 均为空。
+
+## 实际执行命令与结果
+
+可移植模型等效编译命令（Windows 本次通过 Zig c++ 指定 GNU Windows target 执行）：
+
+```bash
+c++ -std=c++17 -O2 -Wall -Wextra -Werror -Itests/portable \
+    tools/portable_runner.cpp -o portable_runner
+portable_runner --self-test
+python3 tools/gen_cases.py --suite full --out <case-dir>
+python3 tools/verify_matrix.py --cases <case-dir> --runner <portable_runner> \
+    --backend portable --require-reference
+python3 tools/verify_matrix.py --cases <case-dir> --runner <portable_runner> \
+    --backend portable --require-reference --misalign
+python3 tools/static_check.py --template <original-code-dir>
+```
+
+实际输出摘要：
+
+```
+PASS: portable overflow/empty/>4GiB scheduling checks
+GENERATED 1254 cases, 14140826 output bytes
+PORTABLE 1254/1254 PASS; reference={'PASS': 1254, 'FAIL': 0, 'SKIP': 0, 'UNSUPPORTED': 0}
+Portable synchronous DMA model only; this is NOT CANN/NPU validation.
+PORTABLE 1254/1254 PASS; reference={'PASS': 1254, 'FAIL': 0, 'SKIP': 0, 'UNSUPPORTED': 0}
+Portable synchronous DMA model only; this is NOT CANN/NPU validation.
+Protected-file SHA256 comparisons: 12
+PASS: static source checks
+```
+
+初轮未安装 torch 时 reference 为 SKIP；安装隔离 CPU 参考依赖后，使用 `--require-reference` 重跑，表中报告的是三方全部 PASS 的结果，没有将 SKIP 计作三方通过。参考输入额外复制为可写 NumPy 数组，未改动 reference.py。浮点比较忽略 sNaN 转浮点的运行时警告，但仍做 equal_nan 逻辑比较及原始比特保真检查。
+
+完整逐用例证据：[portable.csv](validation/portable.csv)、[portable_misalign.csv](validation/portable_misalign.csv)。每条包含 shape、轴、N、字节数、后端、逻辑比较、比特比较、reference 状态及误差。错误用例数为 0。
+
+## 泛化矩阵结果
+
+| dtype | 正常地址 | 错位地址 | reference.impl 比对 | 最大有限值绝对误差 |
+|---|---:|---:|---:|---:|
+| float16 | 114/114 | 114/114 | 228/228 | 0 |
+| float32 | 114/114 | 114/114 | 228/228 | 0 |
+| bfloat16 | 114/114 | 114/114 | 228/228 | 0 |
+| int8 | 114/114 | 114/114 | 228/228 | 0 |
+| int16 | 114/114 | 114/114 | 228/228 | 0 |
+| int32 | 114/114 | 114/114 | 228/228 | 0 |
+| int64 | 114/114 | 114/114 | 228/228 | 0 |
+| uint8 | 114/114 | 114/114 | 228/228 | 0 |
+| uint16 | 114/114 | 114/114 | 228/228 | 0 |
+| uint32 | 114/114 | 114/114 | 228/228 | 0 |
+| uint64 | 114/114 | 114/114 | 228/228 | 0 |
+
+覆盖 rank 1–5、轴 0/最后维/中间维/-1/-rank、N=1/2/3/8/129、轴长度 1/7/13/33/1024/100003、空轴/空 outer/空 inner、1 元素、<512B、小行拼接、跨 UB、多核以及 uint64 高位、NaN/Inf/正负零/随机浮点位型。该矩阵采用有界组合覆盖，不是全部维度的笛卡尔积。两个地址变体均检查前后哨兵及每次 GM/UB 访问边界。
+
+> 上表后端是同步模型，不是 NPU。它不模拟硬件流水线和核间竞争。
+
+## 要求的 CANN 四条命令
+
+| 命令 | 当前实际状态 | 需要的环境 |
+|---|---|---|
+| `bash build.sh --make_clean` | 未运行 CANN；本机无 Bash | Linux Notebook |
+| `bash build.sh -j8` | 未运行；没有 CANN SDK | CANN 9.0.0 |
+| `DEVICE_ID=0 bash build.sh -j8 -e` | 未运行；没有 NPU | 910B 与生成的 RUN 包 |
+| `NLOHMANN_JSON_INCLUDE_DIR=... GTEST_SOURCE_DIR=... bash build.sh -j8 -u` | 未运行；没有 CANN/tikicpulib/GTest | 对应开发依赖 |
+
+未产生 CANN 编译成功行、NPU PASSED 行或 CANN UT PASS 计数，不能提供不存在的四份日志尾部。已准备 14 个 host UT 和 6 个 kernel UT；这里只报告已编写，不声称运行通过。`tools/validate_cloud.sh` 会在实际平台保存 environment/build/example/ut/matrix/bench 日志，且 pipefail 保证失败不会被 tee 隐藏。
+
+## 性能对比表
+
+| 输入 shape / 轴 | TBE μs | Ascend C μs | TBE/Ascend C | ≥95% |
+|---|---:|---:|---:|---|
+| [100003]+[13], 0 | 未测 | 未测 | — | 未判定 |
+| 2×[1024,1024], 0 | 未测 | 未测 | — | 未判定 |
+| [32,127,1024]+[32,65,1024], 1 | 未测 | 未测 | — | 未判定 |
+| [100003,1]+[100003,7]+[100003,13], -1 | 未测 | 未测 | — | 未判定 |
+| [3]+[5], 0 | 未测 | 未测 | — | 未判定 |
+
+结论：**没有设备性能证据，不能认定达到原 TBE 的 95%。** bench 工具先提供内置 aclnnCat 设备事件筛查；内置 Cat 后端必须用 msprof 核实是否为 TBE，验收以实际 kernel Task Duration 为准。小 shape 的性能仿真图未生成，不能用主机图或模型时间替代。
+
+## 静态检查与风险
+
+- 12 个受保护文件的 SHA256 与原始模板一致；op_host/op_kernel 无未完成标记、kernel 无日志打印。
+- 原始模板中的尾部空格/空白行保留；首次空仓导入的全仓 `git diff --check` 会报告这些既有格式问题，新增/修改的实现与工具另行检查。
+- tiling、kernel、CPU fixtures 共用结构体；动态输入 UT 使用一个 IR 输入的多个实例。
+- 所有输出大小乘法、拼接长度和、分核对齐有 int64 溢出保护；>4GiB 只测试规划，不代表设备大内存用例已执行。
+- 连续路径及小行路径分配与释放成对；空输出在 UB/GM 初始化前返回。
+- 不能由 C++ 同步模型证明真实 CANN API 编译兼容、S/MTE 事件正确性或并发内存安全；必须执行上面的 CANN 命令。
+- N>128 的非等长输入回退依赖包含 shape 的动态描述符。pointer-only 变体仅支持等长轴尺寸；真实平台的描述符生成方式仍需核实。
+- 标量扩展、未知 rank/未知维由 host 实现及待运行 UT 覆盖，未作为 NumPy/torch 三方矩阵中的合法标量输入。
+- 泛化范围限于模板注册的 ND 与 11 种 dtype。题目最终若额外要求其他物理格式，需要另行实现/验收。
+- 小行路径有 UB 标量拼接开销；超过 128 个输入使用顺序扫描，尚未证明这些场景的性能满足评分线。

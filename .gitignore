@@ -1,0 +1,16 @@
+build/
+build_out/
+build-*/
+samples/build*/
+tests/ut/build/
+tools/build/
+artifacts/
+__pycache__/
+.cache/
+*.pyc
+*.o
+*.so
+*.a
+*.run
+*.exe
+*.log
