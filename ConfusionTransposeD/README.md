@@ -4,6 +4,9 @@ Generalized Ascend C implementation for CANN 9.0.0 / Ascend 910B. It supports ND
 `transpose_first` branches, one inferred reshape dimension, and all 11 dtypes declared by the supplied
 operator definition.
 
+Verified on CANN 9.0.0 / Ascend910B4: the official example passed with `mismatched=0/120`, and the
+11-dtype smoke matrix passed `165/165` cases with output guard checks enabled.
+
 ## Build and run
 
 ```bash

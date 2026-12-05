@@ -2,8 +2,7 @@
 
 ## Current status
 
-Target environment is CANN 9.0.0 on Ascend 910B. Windows-side validation cannot compile or execute an
-Ascend C kernel, so NPU build and performance results remain pending until the AtomGit Notebook run.
+The operator was built and executed on CANN 9.0.0 / Ascend910B4 in AtomGit Notebook on 2026-12-05.
 
 Completed offline checks:
 
@@ -12,6 +11,9 @@ Completed offline checks:
 | Reference/host-plan model | 1090 legal cases passed |
 | Invalid attribute model cases | 4 rejected |
 | Real kernel class through bounds-checked portable API | 3842 cases passed |
+| CANN 9.0.0 build | passed |
+| Official NPU example | 120/120 values, `PASSED` |
+| NPU smoke matrix | 165/165 cases passed |
 | Generated smoke matrix | 165 cases, 11 dtypes |
 | Generated full matrix | 605 cases, 11 dtypes |
 | Static source scan | no TODO or kernel logging |
@@ -32,8 +34,9 @@ DEVICE_ID=0 bash build.sh -j8 -e
 bash tools/run_matrix.sh smoke
 ```
 
-Expected success markers are a generated `.run` package, `PASSED` from the official example, and
-`NPU 165/165 PASS` from the smoke matrix. Run `bash tools/run_matrix.sh full` after smoke succeeds.
+Observed success markers were a generated aarch64 `.run` package, `mismatched=0/120` and `PASSED` from
+the official example, and `NPU 165/165 PASS` from the smoke matrix. The full 605-case matrix remains an
+optional extended validation run.
 
 ## Coverage and risks
 
@@ -42,7 +45,6 @@ Expected success markers are a generated `.run` package, `PASSED` from the offic
 - All 11 declared dtypes are generated, with NaN/Inf/signed-zero bit patterns included for floating
   types and bit-exact output comparison.
 - Each NPU output allocation has 64-byte guards on both sides.
-- CANN 9.0.0 compilation and the ACLNN matrix have not yet been observed on this machine.
 - The four host/kernel GoogleTest additions have not yet been compiled against the Notebook's CANN UT
   libraries.
 - No TBE/Ascend C timing has been measured. The 95% performance requirement is not claimed.

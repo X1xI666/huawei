@@ -42,9 +42,9 @@ def main():
                 logical = row["bit_exact"]
                 row["max_abs_err"] = 0 if logical else "integer_mismatch"
             else:
-                actual = np.frombuffer(raw, dtype=dtype).astype(np.float64)
-                expected = np.frombuffer(golden, dtype=dtype).astype(np.float64)
                 with np.errstate(invalid="ignore"):
+                    actual = np.frombuffer(raw, dtype=dtype).astype(np.float64)
+                    expected = np.frombuffer(golden, dtype=dtype).astype(np.float64)
                     close = np.isclose(actual, expected, rtol=1e-4, atol=1e-4, equal_nan=True)
                 logical = bool(np.all(close))
                 finite = np.isfinite(actual) & np.isfinite(expected)
