@@ -6,7 +6,8 @@
 namespace ops {
 namespace {
 
-bool ReadList(const gert::ContinuousVector* value, std::vector<int64_t>& result)
+template <typename VectorT>
+bool ReadList(const VectorT* value, std::vector<int64_t>& result)
 {
     if (value == nullptr) return false;
     const size_t size = value->GetSize();
