@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.16)
+project(confusion_transpose_d_validation CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(OPP_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../build/packages/vendors/confusion_transpose_d_custom" CACHE PATH "Built operator package")
+find_path(OP_INCLUDE aclnn_confusion_transpose_d.h PATHS "${OPP_ROOT}/op_api/include" NO_DEFAULT_PATH REQUIRED)
+find_library(OP_LIBRARY cust_opapi PATHS "${OPP_ROOT}/op_api/lib" NO_DEFAULT_PATH REQUIRED)
+add_executable(aclnn_runner aclnn_runner.cpp)
+target_include_directories(aclnn_runner PRIVATE "${OP_INCLUDE}" "$ENV{ASCEND_HOME_PATH}/include")
+target_compile_options(aclnn_runner PRIVATE -O2 -Wall -Wextra)
+target_link_libraries(aclnn_runner PRIVATE "${OP_LIBRARY}" "$ENV{ASCEND_HOME_PATH}/lib64/libascendcl.so"
+    "$ENV{ASCEND_HOME_PATH}/lib64/libnnopbase.so" dl)
