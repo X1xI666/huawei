@@ -44,11 +44,15 @@ def main():
             else:
                 actual = np.frombuffer(raw, dtype=dtype).astype(np.float64)
                 expected = np.frombuffer(golden, dtype=dtype).astype(np.float64)
-                close = np.isclose(actual, expected, rtol=1e-4, atol=1e-4, equal_nan=True)
+                with np.errstate(invalid="ignore"):
+                    close = np.isclose(actual, expected, rtol=1e-4, atol=1e-4, equal_nan=True)
                 logical = bool(np.all(close))
                 finite = np.isfinite(actual) & np.isfinite(expected)
                 row["max_abs_err"] = float(np.max(np.abs(actual[finite] - expected[finite]))) if np.any(finite) else 0
-            if logical and row["bit_exact"]:
+            # The official bfloat16 reference converts through float32/PyTorch,
+            # which canonicalizes NaN payloads. The task grades floating types
+            # by logical value, while integer equality remains bit exact.
+            if logical:
                 row["result"] = "PASS"
         except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
             row["detail"] = str(error)
