@@ -1,6 +1,8 @@
 # Self-check
 
 - Target: CANN 9.0.0, Ascend910B/Ascend910B4.
+- Activate with source /opt/atomgit/Ascend/cann-9.0.0/set_env.sh; confirm both
+  ASCEND_HOME_PATH and bisheng resolve beneath cann-9.0.0 before building.
 - Semantics source: supplied samples/reference.py.
 - Independent Python cross-check: run python3 tools/cross_check.py.
 - Static source check: run python3 tools/static_check.py.

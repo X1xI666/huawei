@@ -19,15 +19,21 @@ public:
         targetLengths_ = reinterpret_cast<__gm__ IndexT*>(targetLengths);
         loss_ = reinterpret_cast<__gm__ float*>(loss);
         alpha_ = reinterpret_cast<__gm__ float*>(alpha);
-        if (t_ != nullptr && t_->up > 0) pipe_.InitBuffer(rows_, static_cast<uint32_t>(2 * t_->up * sizeof(float)));
+        if (t_ != nullptr && t_->up > 0) {
+            pipe_.InitBuffer(rows_, static_cast<uint32_t>(2 * t_->up * sizeof(float)));
+            pipe_.InitBuffer(mathIn_, 8 * sizeof(float));
+            pipe_.InitBuffer(mathOut_, 8 * sizeof(float));
+        }
     }
 
     __aicore__ inline void Process()
     {
         if (t_ == nullptr || GetBlockIdx() != 0) return;
         LocalTensor<float> rows = rows_.template Get<float>();
+        LocalTensor<float> mathIn = mathIn_.template Get<float>();
+        LocalTensor<float> mathOut = mathOut_.template Get<float>();
         for (int64_t i = 0; i < t_->alphaSize; ++i) alpha_[i] = 0.0f;
-        for (int64_t n = 0; n < t_->n; ++n) RunSample(rows, n);
+        for (int64_t n = 0; n < t_->n; ++n) RunSample(rows, mathIn, mathOut, n);
     }
 
 private:
@@ -63,22 +69,36 @@ private:
         return repeats;
     }
 
-    __aicore__ inline float LogAdd3(float l1, float l2, float l3) const
+    __aicore__ inline float LogAdd3(LocalTensor<float>& mathIn, LocalTensor<float>& mathOut,
+        float l1, float l2, float l3) const
     {
         float m = l1;
         if (l2 > m) m = l2;
         if (l3 > m) m = l3;
-        return logf(expf(l1 - m) + expf(l2 - m) + expf(l3 - m)) + m;
+        mathIn.SetValue(0, l1 - m);
+        mathIn.SetValue(1, l2 - m);
+        mathIn.SetValue(2, l3 - m);
+        Exp(mathOut, mathIn, 3);
+        const float sum = mathOut.GetValue(0) + mathOut.GetValue(1) + mathOut.GetValue(2);
+        mathIn.SetValue(0, sum);
+        Ln(mathOut, mathIn, 1);
+        return mathOut.GetValue(0) + m;
     }
 
-    __aicore__ inline float LossFrom(float a, float b) const
+    __aicore__ inline float LossFrom(LocalTensor<float>& mathIn, LocalTensor<float>& mathOut,
+        float a, float b) const
     {
         float mx, u0, u1;
         const float negInf = -INFINITY;
         if (a > b) { mx = a; u0 = 0.0f; u1 = b - a; }
         else if (a == negInf && b == negInf) { mx = 0.0f; u0 = a; u1 = b; }
         else { mx = b; u0 = a - b; u1 = 0.0f; }
-        const float val = -logf(expf(u0) + expf(u1)) - mx;
+        mathIn.SetValue(0, u0);
+        mathIn.SetValue(1, u1);
+        Exp(mathOut, mathIn, 2);
+        mathIn.SetValue(0, mathOut.GetValue(0) + mathOut.GetValue(1));
+        Ln(mathOut, mathIn, 1);
+        const float val = -mathOut.GetValue(0) - mx;
         const bool isNan = !(val <= 3.4e38f) && !(val > 3.4e38f);
         if ((val < INFINITY) || t_->zeroInfinity == 0 || isNan) return val;
         return 0.0f;
@@ -93,7 +113,8 @@ private:
         for (int64_t i = 0; i < take; ++i) alpha_[off + i] = rows.GetValue(rowOffset + i);
     }
 
-    __aicore__ inline void RunSample(LocalTensor<float>& rows, int64_t n)
+    __aicore__ inline void RunSample(LocalTensor<float>& rows, LocalTensor<float>& mathIn,
+        LocalTensor<float>& mathOut, int64_t n)
     {
         const int64_t ti = static_cast<int64_t>(inputLengths_[n]);
         const int64_t si = static_cast<int64_t>(targetLengths_[n]);
@@ -131,7 +152,7 @@ private:
                 if ((state & 1) != 0 && state != 1 &&
                     Target(n, state / 2) != Target(n, state / 2 - 1)) l3 = rows.GetValue(dst + state - 2);
                 const float clp = lp_[(time * t_->n + n) * t_->c + cls];
-                rows.SetValue(src + state, LogAdd3(l1, l2, l3) + clp);
+                rows.SetValue(src + state, LogAdd3(mathIn, mathOut, l1, l2, l3) + clp);
             }
             WriteRow(rows, dst, n, time - 1);
             const int64_t swap = dst; dst = src; src = swap;
@@ -139,11 +160,13 @@ private:
         WriteRow(rows, dst, n, ti - 1);
         const float a = rows.GetValue(dst + 2 * si);
         const float b = si > 0 ? rows.GetValue(dst + 2 * si - 1) : negInf;
-        loss_[n] = LossFrom(a, b);
+        loss_[n] = LossFrom(mathIn, mathOut, a, b);
     }
 
     TPipe pipe_;
     TBuf<TPosition::VECCALC> rows_;
+    TBuf<TPosition::VECCALC> mathIn_;
+    TBuf<TPosition::VECCALC> mathOut_;
     __gm__ float* lp_ = nullptr;
     __gm__ IndexT* targets_ = nullptr;
     __gm__ IndexT* inputLengths_ = nullptr;

@@ -54,7 +54,8 @@ ge::graphStatus CtcLossV2TilingFunc(gert::TilingContext* context)
     if (coreNum <= 0 || ubSize == 0) return ge::GRAPH_FAILED;
     const int64_t u = 2 * s + 1;
     const int64_t up = ((u + 7) / 8) * 8;
-    if (static_cast<uint64_t>(2 * up * static_cast<int64_t>(sizeof(float))) > ubSize) return ge::GRAPH_FAILED;
+    const uint64_t requiredUb = static_cast<uint64_t>(2 * up + 16) * sizeof(float);
+    if (requiredUb > ubSize) return ge::GRAPH_FAILED;
     int64_t nt, alphaSize;
     if (!MulOk(n, t, nt) || !MulOk(nt, u, alphaSize)) return ge::GRAPH_FAILED;
     CtcLossV2TilingData* tiling = context->GetTilingData<CtcLossV2TilingData>();

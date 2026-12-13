@@ -5,7 +5,9 @@ legacy behavior in samples/reference.py.
 
 AtomGit Notebook commands:
 
-    source /opt/atomgit/Ascend/cann/set_env.sh
+    source /opt/atomgit/Ascend/cann-9.0.0/set_env.sh
+    echo "$ASCEND_HOME_PATH"
+    readlink -f "$(command -v bisheng)"
     bash build.sh --make_clean
     bash build.sh -j8
     DEVICE_ID=0 bash build.sh -j8 -e
