@@ -1,0 +1,7 @@
+build/
+build_out/
+*.run
+*.o
+__pycache__/
+samples/input/
+samples/output/
